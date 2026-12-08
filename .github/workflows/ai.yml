@@ -1,0 +1,31 @@
+name: AI Avatar Generator
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [generate_avatar]
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5 # المهمة سريعة جداً
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run AI Generator
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ github.event.client_payload.chat_id }}
+          USER_PROMPT: ${{ github.event.client_payload.prompt }}
+          STYLE: ${{ github.event.client_payload.style }}
+        run: python start_ai.py
