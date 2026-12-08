@@ -1,10 +1,12 @@
 import os
 import requests
 import torch
-from diffusers import StableDiffusionPipeline
-from PIL import Image
+from diffusers import StableDiffusionPipeline, DPMSolverMultistepScheduler
 import io
 import time
+
+# إجبار بايثون على استخدام أنوية المعالج الأربعة (لتسريع العملية)
+torch.set_num_threads(4)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
@@ -18,42 +20,52 @@ def send_photo_to_telegram(image_bytes, caption):
     requests.post(url, files=files, data=data)
 
 def main():
-    print("⏳ Loading Stable Diffusion Model...", flush=True)
+    print("⏳ Loading Stable Diffusion Model (from Cache)...", flush=True)
     start_time = time.time()
     
-    # استخدام نموذج SD 1.5 القياسي
     model_id = "runwayml/stable-diffusion-v1-5"
     
-    # تحميل النموذج (سيأخذه من الكاش بسرعة إذا كان محفوظاً)
     pipe = StableDiffusionPipeline.from_pretrained(
         model_id, 
-        torch_dtype=torch.float32, # لأننا لا نملك كرت شاشة
-        safety_checker=None # تعطيل فلتر الأمان تماماً!
+        torch_dtype=torch.float32, 
+        safety_checker=None 
     )
+    
+    # 🔥 السر هنا: استخدام مجدول سريع يختصر الخطوات من 20 إلى 8
+    pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+    
     pipe = pipe.to("cpu")
+    pipe.enable_attention_slicing() # توفير الذاكرة
     
     print(f"✅ Model loaded in {time.time() - start_time:.2f} seconds!", flush=True)
     
-    # تجهيز البرومبت
-    prompt = f"{USER_PROMPT}, {STYLE} style, masterpiece, best quality, highly detailed"
-    negative_prompt = "ugly, blurry, low quality, watermark, text, bad anatomy"
+    if STYLE and STYLE.lower() not in ["custom", ""]:
+        prompt = f"{USER_PROMPT}, {STYLE} style, masterpiece, best quality, highly detailed, vivid colors"
+    else:
+        prompt = f"{USER_PROMPT}, masterpiece, best quality, highly detailed, vivid colors"
+
+    negative_prompt = (
+        "text, watermark, signature, logo, proxy, server, computer, screen, UI, frame, "
+        "ugly, blurry, low quality, deformed, bad anatomy, worst quality, extra limbs"
+    )
     
     print(f"🎨 Generating image for: {prompt}", flush=True)
     
-    # توليد الصورة (سيستغرق من دقيقة إلى 3 دقائق)
+    # تقليل عدد الخطوات إلى 8 (لأن المجدول الجديد لا يحتاج 20)
     image = pipe(
         prompt, 
         negative_prompt=negative_prompt, 
-        num_inference_steps=20, # 20 خطوة كافية للجودة
-        guidance_scale=7.5
+        num_inference_steps=8, 
+        guidance_scale=7.5,
+        width=512,
+        height=512
     ).images[0]
     
-    # تحويل الصورة إلى ذاكرة مؤقتة وإرسالها
     img_byte_arr = io.BytesIO()
     image.save(img_byte_arr, format='PNG')
     img_byte_arr = img_byte_arr.getvalue()
     
-    send_photo_to_telegram(img_byte_arr, f"🎨 تم التوليد محلياً بنجاح!")
+    send_photo_to_telegram(img_byte_arr, f"🎨 النمط: {STYLE}\n✅ تم التوليد بنجاح!")
     print("✅ Sent to Telegram successfully!", flush=True)
 
 if __name__ == "__main__":
