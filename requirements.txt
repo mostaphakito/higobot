@@ -1,1 +1,7 @@
 requests
+torch
+diffusers
+transformers
+accelerate
+safetensors
+Pillow
