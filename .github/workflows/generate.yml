@@ -1,4 +1,4 @@
-name: Local AI Generator
+name: Local AI Generator (Civitai Model)
 
 on:
   repository_dispatch:
@@ -18,24 +18,34 @@ jobs:
         with:
           python-version: '3.10'
 
-      # كاش مكتبات بايثون (لتوفير الوقت)
+      # كاش مكتبات بايثون
       - name: Cache pip packages
         uses: actions/cache@v3
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
 
-      # كاش نموذج الذكاء الاصطناعي
-      - name: Cache HuggingFace Models
+      # كاش ملف النموذج (مهم جداً لتوفير الوقت)
+      - name: Cache Model Checkpoint
         uses: actions/cache@v3
         with:
-          path: ~/.cache/huggingface
-          key: huggingface-sd-1.5-v1
+          path: models/
+          key: civitai-model-realistic-v1
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      # تحميل النموذج إذا لم يكن في الكاش
+      - name: Download Model
+        run: |
+          mkdir -p models
+          if [ ! -f "models/model.safetensors" ]; then
+            echo "⏳ Downloading Model (2GB)..."
+            # رابط مباشر لنموذج Realistic Vision (نسخة Civitai)
+            wget -q -O models/model.safetensors "https://huggingface.co/SG161222/Realistic_Vision_V5.1_noVAE/resolve/main/Realistic_Vision_V5.1_fp16-no-ema.safetensors"
+          else
+            echo "✅ Model found in cache!"
+          fi
 
       - name: Generate Image
         env:
@@ -45,11 +55,9 @@ jobs:
           STYLE: ${{ github.event.client_payload.style }}
         run: python generate.py
 
-      # حفظ الصورة كملف يمكن تحميله من GitHub
       - name: Upload Image Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: generated-image
           path: output.png
-          retention-days: 1
