@@ -2,10 +2,8 @@ import os
 import requests
 import torch
 from diffusers import StableDiffusionPipeline, DPMSolverMultistepScheduler
-import io
-import time
 
-# إجبار بايثون على استخدام أنوية المعالج الأربعة (لتسريع العملية)
+# استخدام كامل أنوية المعالج لتسريع التوليد
 torch.set_num_threads(4)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -13,45 +11,50 @@ CHAT_ID = os.getenv("CHAT_ID")
 USER_PROMPT = os.getenv("USER_PROMPT")
 STYLE = os.getenv("STYLE", "")
 
-def send_photo_to_telegram(image_bytes, caption):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-    files = {'photo': ('image.png', image_bytes, 'image/png')}
-    data = {'chat_id': CHAT_ID, 'caption': caption}
-    requests.post(url, files=files, data=data)
+def upload_to_gofile(file_path):
+    print("⏳ Telegram rejected the image. Uploading to GoFile...", flush=True)
+    try:
+        with open(file_path, 'rb') as f:
+            files = {'file': f}
+            response = requests.post('https://upload.gofile.io/uploadFile', files=files)
+            data = response.json()
+            if data['status'] == 'ok':
+                return data['data']['downloadPage']
+            else:
+                print(f"GoFile Error: {data}", flush=True)
+    except Exception as e:
+        print(f"GoFile Exception: {e}", flush=True)
+    return None
 
 def main():
     print("⏳ Loading Stable Diffusion Model (from Cache)...", flush=True)
-    start_time = time.time()
     
+    # استخدام نموذج SD 1.5 مع تعطيل فلتر الأمان
     model_id = "runwayml/stable-diffusion-v1-5"
-    
     pipe = StableDiffusionPipeline.from_pretrained(
         model_id, 
         torch_dtype=torch.float32, 
         safety_checker=None 
     )
     
-    # 🔥 السر هنا: استخدام مجدول سريع يختصر الخطوات من 20 إلى 8
+    # استخدام مجدول سريع لتقليل الخطوات إلى 8
     pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
-    
     pipe = pipe.to("cpu")
-    pipe.enable_attention_slicing() # توفير الذاكرة
+    pipe.enable_attention_slicing()
     
-    print(f"✅ Model loaded in {time.time() - start_time:.2f} seconds!", flush=True)
+    print("✅ Model loaded successfully!", flush=True)
     
+    # تجهيز البرومبت
     if STYLE and STYLE.lower() not in ["custom", ""]:
         prompt = f"{USER_PROMPT}, {STYLE} style, masterpiece, best quality, highly detailed, vivid colors"
     else:
         prompt = f"{USER_PROMPT}, masterpiece, best quality, highly detailed, vivid colors"
 
-    negative_prompt = (
-        "text, watermark, signature, logo, proxy, server, computer, screen, UI, frame, "
-        "ugly, blurry, low quality, deformed, bad anatomy, worst quality, extra limbs"
-    )
+    negative_prompt = "text, watermark, signature, logo, ugly, blurry, low quality, deformed, bad anatomy"
     
     print(f"🎨 Generating image for: {prompt}", flush=True)
     
-    # تقليل عدد الخطوات إلى 8 (لأن المجدول الجديد لا يحتاج 20)
+    # توليد الصورة
     image = pipe(
         prompt, 
         negative_prompt=negative_prompt, 
@@ -61,12 +64,36 @@ def main():
         height=512
     ).images[0]
     
-    img_byte_arr = io.BytesIO()
-    image.save(img_byte_arr, format='PNG')
-    img_byte_arr = img_byte_arr.getvalue()
+    # حفظ الصورة في السيرفر (ليتم رفعها كـ Artifact)
+    image_path = "output.png"
+    image.save(image_path)
     
-    send_photo_to_telegram(img_byte_arr, f"🎨 النمط: {STYLE}\n✅ تم التوليد بنجاح!")
-    print("✅ Sent to Telegram successfully!", flush=True)
+    # محاولة إرسال الصورة إلى تليجرام
+    print("📤 Attempting to send to Telegram...", flush=True)
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+    
+    with open(image_path, 'rb') as f:
+        response = requests.post(
+            url, 
+            data={'chat_id': CHAT_ID, 'caption': f"🎨 النمط: {STYLE}"}, 
+            files={'photo': f}
+        )
+    
+    # التحقق من رد تليجرام
+    if response.status_code == 200:
+        print("✅ Sent to Telegram successfully!", flush=True)
+    else:
+        print(f"⚠️ Telegram rejected the image! Code: {response.status_code}", flush=True)
+        # رفض تليجرام الصورة، نرفعها على GoFile
+        link = upload_to_gofile(image_path)
+        
+        if link:
+            text_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+            msg = f"⚠️ تليجرام رفض إرسال الصورة مباشرة (محتوى غير مسموح).\n\n🔗 **رابط تحميل الصورة:**\n{link}"
+            requests.post(text_url, json={"chat_id": CHAT_ID, "text": msg})
+            print("✅ Sent GoFile link to Telegram!", flush=True)
+        else:
+            print("❌ Failed to upload to GoFile as well.", flush=True)
 
 if __name__ == "__main__":
     main()
