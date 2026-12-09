@@ -1,5 +1,3 @@
-
-
 name: Local AI Generator
 
 on:
@@ -15,12 +13,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      # 1. تفعيل الكاش (لتخزين النموذج 4 جيجا وتوفير الوقت)
+      # كاش مكتبات بايثون (لتوفير الوقت)
+      - name: Cache pip packages
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      # كاش نموذج الذكاء الاصطناعي
       - name: Cache HuggingFace Models
         uses: actions/cache@v3
         with:
@@ -37,3 +44,12 @@ jobs:
           USER_PROMPT: ${{ github.event.client_payload.prompt }}
           STYLE: ${{ github.event.client_payload.style }}
         run: python generate.py
+
+      # حفظ الصورة كملف يمكن تحميله من GitHub
+      - name: Upload Image Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-image
+          path: output.png
+          retention-days: 1
