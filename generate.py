@@ -25,44 +25,52 @@ def upload_to_gofile(file_path):
     return None
 
 def main():
-    print("⏳ Loading Custom Civitai Model...", flush=True)
+    print("⏳ Loading DreamShaper Model (from Cache)...", flush=True)
     
-    # تحميل النموذج المخصص من الملف
-    pipe = StableDiffusionPipeline.from_single_file(
-        "./models/model.safetensors",
-        torch_dtype=torch.float32,
-        safety_checker=None
-    )
-    
-    # ميزات تقليل استهلاك الذاكرة (ضرورية جداً للمعالج)
-    pipe = pipe.to("cpu")
-    pipe.enable_attention_slicing()
-    pipe.enable_vae_slicing()
-    
-    print("✅ Model loaded successfully!", flush=True)
-    
+    try:
+        # تحميل النموذج الواقعي من Hugging Face
+        pipe = StableDiffusionPipeline.from_pretrained(
+            "Lykon/dreamshaper-8",
+            torch_dtype=torch.float32,
+            safety_checker=None
+        )
+        
+        # تحسينات هامة جداً لتشغيل النماذج الثقيلة على المعالج دون انهيار
+        pipe = pipe.to("cpu")
+        pipe.enable_attention_slicing()
+        pipe.enable_vae_slicing()
+        
+        print("✅ Model loaded successfully!", flush=True)
+    except Exception as e:
+        print(f"❌ Error loading model: {e}", flush=True)
+        return
+
     if STYLE and STYLE.lower() not in ["custom", ""]:
         prompt = f"{USER_PROMPT}, {STYLE} style, RAW photo, realistic, masterpiece, best quality, ultra detailed, 8k uhd, dslr"
     else:
         prompt = f"{USER_PROMPT}, RAW photo, realistic, masterpiece, best quality, ultra detailed, 8k uhd, dslr"
 
-    # برومبت سلبي قوي لضمان الواقعية
-    negative_prompt = "(deformed iris, deformed pupils, semi-realistic, cgi, 3d, render, sketch, cartoon, drawing, anime:1.4), text, close up, cropped, out of frame, worst quality, low quality, jpeg artifacts, ugly, duplicate, morbid, mutilated, extra fingers, mutated hands, poorly drawn hands, poorly drawn face, mutation, deformed, blurry, dehydrated, bad anatomy, bad proportions, extra limbs, cloned face, disfigured, gross proportions, malformed limbs, missing arms, missing legs, extra arms, extra legs, fused fingers, too many fingers, long neck"
+    negative_prompt = "text, watermark, signature, logo, ugly, blurry, low quality, deformed, bad anatomy, extra limbs, disfigured"
     
     print(f"🎨 Generating image for: {prompt[:50]}...", flush=True)
     
-    # توليد الصورة (سنستخدم 20 خطوة لأن النماذج الواقعية تحتاج خطوات أكثر)
-    image = pipe(
-        prompt=prompt, 
-        negative_prompt=negative_prompt, 
-        num_inference_steps=20, 
-        guidance_scale=7.0,
-        width=512,
-        height=768 # أبعاد أفضل للصور الواقعية
-    ).images[0]
-    
-    image_path = "output.png"
-    image.save(image_path)
+    try:
+        image = pipe(
+            prompt=prompt, 
+            negative_prompt=negative_prompt, 
+            num_inference_steps=20, 
+            guidance_scale=7.0,
+            width=512,
+            height=768
+        ).images[0]
+        
+        image_path = "output.png"
+        image.save(image_path)
+        print("✅ Image generated!", flush=True)
+        
+    except Exception as e:
+        print(f"❌ Error during generation: {e}", flush=True)
+        return
     
     print("📤 Attempting to send to Telegram...", flush=True)
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
