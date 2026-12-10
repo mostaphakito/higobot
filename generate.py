@@ -25,20 +25,17 @@ def upload_to_gofile(file_path):
     return None
 
 def main():
-    print("⏳ Loading DreamShaper Model (from Cache)...", flush=True)
+    print("⏳ Loading Model (from Cache)...", flush=True)
     
     try:
-        # تحميل النموذج الواقعي من Hugging Face
         pipe = StableDiffusionPipeline.from_pretrained(
             "Lykon/dreamshaper-8",
             torch_dtype=torch.float32,
             safety_checker=None
         )
         
-        # تحسينات هامة جداً لتشغيل النماذج الثقيلة على المعالج دون انهيار
         pipe = pipe.to("cpu")
-        pipe.enable_attention_slicing()
-        pipe.enable_vae_slicing()
+        pipe.enable_attention_slicing() # هذا كافٍ جداً لتوفير الذاكرة
         
         print("✅ Model loaded successfully!", flush=True)
     except Exception as e:
