@@ -6,4 +6,4 @@ accelerate
 safetensors
 Pillow
 requests
-pyTelegramBotAPI
+imageio-ffmpeg
