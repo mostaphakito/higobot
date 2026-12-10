@@ -1,4 +1,4 @@
-name: Local AI Generator (DreamShaper)
+name: Civitai Realistic Generator
 
 on:
   repository_dispatch:
@@ -7,7 +7,7 @@ on:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -24,15 +24,27 @@ jobs:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
 
-      # كاش لنموذج DreamShaper
-      - name: Cache HuggingFace Models
+      # كاش مخصص لنموذج Civitai (Realistic Vision)
+      - name: Cache Civitai Model
         uses: actions/cache@v3
         with:
-          path: ~/.cache/huggingface
-          key: huggingface-dreamshaper-v8
+          path: models/
+          key: civitai-realistic-vision-v1
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      # تحميل النموذج إذا لم يكن موجوداً في الكاش (حجمه 2 جيجا)
+      - name: Download Model
+        run: |
+          mkdir -p models
+          if [ ! -f "models/model.safetensors" ]; then
+            echo "⏳ Downloading Realistic Vision from HuggingFace mirror..."
+            # رابط مباشر لنموذج Realistic Vision V5.1
+            wget -q -O models/model.safetensors "https://huggingface.co/stablediffusionapi/realistic-vision-v51/resolve/main/Realistic_Vision_V5.1.safetensors"
+          else
+            echo "✅ Model found in cache!"
+          fi
 
       - name: Generate Image
         env:
