@@ -26,7 +26,7 @@ def upload_to_gofile(file_path):
 def main():
     model_id = "SG161222/Realistic_Vision_V5.1_noVAE"
     
-    if IMAGE_URL:
+    if IMAGE_URL and IMAGE_URL.startswith("http"):
         print("⏳ Loading Img2Img Pipeline...", flush=True)
         pipe = StableDiffusionImg2ImgPipeline.from_pretrained(
             model_id, torch_dtype=torch.float32, safety_checker=None
