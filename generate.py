@@ -25,37 +25,47 @@ def upload_to_gofile(file_path):
     return None
 
 def main():
-    print("⏳ Loading Model (from Cache)...", flush=True)
+    print("⏳ Loading Civitai Model (Realistic Vision)...", flush=True)
     
     try:
-        pipe = StableDiffusionPipeline.from_pretrained(
-            "Lykon/dreamshaper-8",
+        # تحميل النموذج من الملف الذي قمنا بتنزيله
+        pipe = StableDiffusionPipeline.from_single_file(
+            "./models/model.safetensors",
             torch_dtype=torch.float32,
-            safety_checker=None
+            safety_checker=None # تعطيل الفلتر تماماً
         )
         
         pipe = pipe.to("cpu")
-        pipe.enable_attention_slicing() # هذا كافٍ جداً لتوفير الذاكرة
+        pipe.enable_attention_slicing()
         
         print("✅ Model loaded successfully!", flush=True)
     except Exception as e:
         print(f"❌ Error loading model: {e}", flush=True)
         return
 
-    if STYLE and STYLE.lower() not in ["custom", ""]:
-        prompt = f"{USER_PROMPT}, {STYLE} style, RAW photo, realistic, masterpiece, best quality, ultra detailed, 8k uhd, dslr"
-    else:
-        prompt = f"{USER_PROMPT}, RAW photo, realistic, masterpiece, best quality, ultra detailed, 8k uhd, dslr"
-
-    negative_prompt = "text, watermark, signature, logo, ugly, blurry, low quality, deformed, bad anatomy, extra limbs, disfigured"
+    # أوامر لجعل الصورة واقعية جداً (محاكاة كاميرا DSLR)
+    realistic_prompt = "RAW photo, 8k uhd, dslr, soft lighting, high quality, film grain, Fujifilm XT3, incredibly detailed, intricate details"
     
-    print(f"🎨 Generating image for: {prompt[:50]}...", flush=True)
+    if STYLE and STYLE.lower() not in ["custom", ""]:
+        prompt = f"{USER_PROMPT}, {STYLE} style, {realistic_prompt}"
+    else:
+        prompt = f"{USER_PROMPT}, {realistic_prompt}"
+
+    # منع أي طابع رسومي أو نصوص
+    negative_prompt = (
+        "illustration, 3d, cgi, render, sketch, painting, drawing, anime, cartoon, "
+        "graphic, digital art, text, watermark, signature, ugly, blurry, deformed, "
+        "bad anatomy, extra limbs, disfigured"
+    )
+    
+    print(f"🎨 Generating realistic image...", flush=True)
     
     try:
+        # 25 خطوة تعطي تفاصيل أفضل
         image = pipe(
             prompt=prompt, 
             negative_prompt=negative_prompt, 
-            num_inference_steps=20, 
+            num_inference_steps=25, 
             guidance_scale=7.0,
             width=512,
             height=768
@@ -75,14 +85,14 @@ def main():
     with open(image_path, 'rb') as f:
         response = requests.post(
             url, 
-            data={'chat_id': CHAT_ID, 'caption': f"🎨 النمط: {STYLE}"}, 
+            data={'chat_id': CHAT_ID, 'caption': f"📸 Civitai Realistic: {STYLE}"}, 
             files={'photo': f}
         )
     
     if response.status_code == 200:
         print("✅ Sent to Telegram successfully!", flush=True)
     else:
-        print(f"⚠️ Telegram rejected the image!", flush=True)
+        print(f"⚠️ Telegram rejected the image (NSFW). Uploading to GoFile...", flush=True)
         link = upload_to_gofile(image_path)
         if link:
             text_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
