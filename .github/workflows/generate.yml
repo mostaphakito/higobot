@@ -2,7 +2,7 @@ name: Civitai Realistic Generator
 
 on:
   repository_dispatch:
-    types: [generate_avatar]
+    types: [generate_avatar, edit_avatar] # أضفنا edit_avatar
 
 jobs:
   generate:
@@ -10,21 +10,11 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.10
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
-
-      - name: Cache pip packages
-        uses: actions/cache@v3
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
-
-      # الكاش الرسمي لمكتبة Hugging Face
+      
       - name: Cache HuggingFace Models
         uses: actions/cache@v3
         with:
@@ -40,11 +30,5 @@ jobs:
           CHAT_ID: ${{ github.event.client_payload.chat_id }}
           USER_PROMPT: ${{ github.event.client_payload.prompt }}
           STYLE: ${{ github.event.client_payload.style }}
+          IMAGE_URL: ${{ github.event.client_payload.image_url }} # تمرير رابط الصورة
         run: python generate.py
-
-      - name: Upload Image Artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-image
-          path: output.png
