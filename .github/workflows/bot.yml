@@ -25,5 +25,6 @@ jobs:
       - name: Run Bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          GH_PAT: ${{ secrets.GH_PAT }} # ⚠️ يجب إضافة هذا السر
+          GH_PAT: ${{ secrets.GH_PAT }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }} # 👈 تم إضافته هنا
         run: python bot.py
