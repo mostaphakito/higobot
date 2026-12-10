@@ -4,6 +4,7 @@ import torch
 import subprocess
 import asyncio
 import edge_tts
+import re
 from diffusers import StableDiffusionPipeline
 from PIL import Image, ImageDraw, ImageFont
 
@@ -15,8 +16,13 @@ USER_PROMPT = os.getenv("USER_PROMPT", "A cinematic landscape")
 USER_TEXT = os.getenv("USER_TEXT", "")
 
 async def generate_audio(text, output_file):
-    # استخدام صوت عربي احترافي من مايكروسوفت
-    voice = "ar-EG-ShakirNeural" 
+    if re.search(r'[\u0600-\u06FF]', text):
+        voice = "ar-EG-ShakirNeural" 
+        print("🔊 Language detected: Arabic", flush=True)
+    else:
+        voice = "en-US-GuyNeural"
+        print("🔊 Language detected: English", flush=True)
+        
     communicate = edge_tts.Communicate(text, voice)
     await communicate.save(output_file)
 
@@ -39,40 +45,49 @@ def main():
         width=512
     ).images[0]
 
-    # تكبير الصورة لمقاس الشاشات (1080x1920)
     image = image.resize((1080, 1920), Image.LANCZOS)
     
-    # إضافة النص على الصورة
     if USER_TEXT:
         print("✍️ Adding Text to Image...", flush=True)
         draw = ImageDraw.Draw(image)
         font_url = "https://github.com/google/fonts/raw/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
         if not os.path.exists("font.ttf"):
             open("font.ttf", "wb").write(requests.get(font_url).content)
-        font = ImageFont.truetype("font.ttf", 70)
-        bbox = draw.textbbox((0, 0), USER_TEXT, font=font)
-        text_width = bbox[2] - bbox[0]
-        text_height = bbox[3] - bbox[1]
-        x = (1080 - text_width) / 2
-        y = (1920 - text_height) / 2
-        draw.text((x+3, y+3), USER_TEXT, font=font, fill=(0,0,0))
-        draw.text((x, y), USER_TEXT, font=font, fill=(255,255,255))
+        
+        font = ImageFont.truetype("font.ttf", 60)
+        
+        words = USER_TEXT.split()
+        lines = []
+        current_line = ""
+        for word in words:
+            if len(current_line + word) < 25:
+                current_line += word + " "
+            else:
+                lines.append(current_line.strip())
+                current_line = word + " "
+        lines.append(current_line.strip())
+
+        y_offset = 800
+        for line in lines:
+            bbox = draw.textbbox((0, 0), line, font=font)
+            text_width = bbox[2] - bbox[0]
+            x = (1080 - text_width) / 2
+            draw.text((x+3, y_offset+3), line, font=font, fill=(0,0,0))
+            draw.text((x, y_offset), line, font=font, fill=(255,255,255))
+            y_offset += 80
     
     image_path = "bg_image.jpg"
     image.save(image_path)
 
-    # توليد الصوت
     audio_path = "voice.mp3"
     if USER_TEXT:
         print("🔊 Generating Audio Voiceover...", flush=True)
         asyncio.run(generate_audio(USER_TEXT, audio_path))
 
-    # صناعة الفيديو
     print("🎬 Creating Motion Video...", flush=True)
     video_path = "output.mp4"
     
     if os.path.exists(audio_path):
-        # دمج الصورة مع الصوت (وتكرار الصورة حتى ينتهي الصوت)
         ffmpeg_cmd = [
             "ffmpeg", "-y",
             "-loop", "1", "-i", image_path,
@@ -82,7 +97,6 @@ def main():
             "-pix_fmt", "yuv420p", video_path
         ]
     else:
-        # فيديو صامت إذا لم يوجد نص
         ffmpeg_cmd = [
             "ffmpeg", "-y",
             "-loop", "1", "-i", image_path,
@@ -93,7 +107,6 @@ def main():
         
     subprocess.run(ffmpeg_cmd, check=True)
 
-    # الإرسال لتليجرام
     print("📤 Sending to Telegram...", flush=True)
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
     with open(video_path, 'rb') as f:
