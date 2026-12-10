@@ -129,17 +129,16 @@ def handle_prompt(message):
             new_file.write(downloaded_file)
         
         bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
-try:
-    with open("temp_image.jpg", 'rb') as f:
-        # استخدام موقع Telegraph المملوك لشركة تليجرام
-        res = requests.post('https://telegra.ph/upload', files={'file': ('image.jpg', f)})
-        res_json = res.json()
-        # Telegraph يعيد مسار الصورة، نقوم بإضافة الدومين له
-        if isinstance(res_json, list) and len(res_json) > 0:
-            image_url = "https://telegra.ph" + res_json[0]['src']
-        else:
-            image_url = "Invalid"
-                
+        
+        # الجزء الذي كان يسبب المشكلة تم إصلاحه ومسافاته صحيحة الآن
+        image_url = "Invalid"
+        try:
+            with open("temp_image.jpg", 'rb') as f:
+                res = requests.post('https://telegra.ph/upload', files={'file': ('image.jpg', f)})
+                res_json = res.json()
+                if isinstance(res_json, list) and len(res_json) > 0:
+                    image_url = "https://telegra.ph" + res_json[0]['src']
+            
             if not image_url.startswith("http"):
                 bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أخرى.")
                 return
@@ -165,7 +164,7 @@ try:
     del user_data[user_id]
     
     try:
-        response = requests.post(url, headers=headers, json=payload, timeout=10)
+        requests.post(url, headers=headers, json=payload, timeout=10)
     except Exception as e:
         print(f"GitHub Exception: {e}", flush=True)
 
