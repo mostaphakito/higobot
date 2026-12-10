@@ -34,4 +34,4 @@ jobs:
           USER_PROMPT: ${{ github.event.client_payload.prompt }}
           USER_TEXT: ${{ github.event.client_payload.text }}
           PYTHONUNBUFFERED: "1"
-        run: python generate_video.py
+        run: python generate_cinematic.py
