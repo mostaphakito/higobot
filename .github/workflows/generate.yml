@@ -24,27 +24,15 @@ jobs:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
 
-      # كاش مخصص لنموذج Civitai (Realistic Vision)
-      - name: Cache Civitai Model
+      # الكاش الرسمي لمكتبة Hugging Face
+      - name: Cache HuggingFace Models
         uses: actions/cache@v3
         with:
-          path: models/
-          key: civitai-realistic-vision-v1
+          path: ~/.cache/huggingface
+          key: huggingface-realistic-vision-v51
 
       - name: Install dependencies
         run: pip install -r requirements.txt
-
-      # تحميل النموذج إذا لم يكن موجوداً في الكاش (حجمه 2 جيجا)
-      - name: Download Model
-        run: |
-          mkdir -p models
-          if [ ! -f "models/model.safetensors" ]; then
-            echo "⏳ Downloading Realistic Vision from HuggingFace mirror..."
-            # رابط مباشر لنموذج Realistic Vision V5.1
-            wget -q -O models/model.safetensors "https://huggingface.co/stablediffusionapi/realistic-vision-v51/resolve/main/Realistic_Vision_V5.1.safetensors"
-          else
-            echo "✅ Model found in cache!"
-          fi
 
       - name: Generate Image
         env:
