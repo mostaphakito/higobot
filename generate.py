@@ -25,14 +25,16 @@ def upload_to_gofile(file_path):
     return None
 
 def main():
-    print("⏳ Loading Civitai Model (Realistic Vision)...", flush=True)
+    print("⏳ Loading Realistic Vision V5.1 (from Cache)...", flush=True)
     
     try:
-        # تحميل النموذج من الملف الذي قمنا بتنزيله
-        pipe = StableDiffusionPipeline.from_single_file(
-            "./models/model.safetensors",
+        # 🔥 استخدام المستودع الرسمي والآمن لـ Realistic Vision
+        model_id = "SG161222/Realistic_Vision_V5.1_noVAE"
+        
+        pipe = StableDiffusionPipeline.from_pretrained(
+            model_id,
             torch_dtype=torch.float32,
-            safety_checker=None # تعطيل الفلتر تماماً
+            safety_checker=None
         )
         
         pipe = pipe.to("cpu")
@@ -43,15 +45,14 @@ def main():
         print(f"❌ Error loading model: {e}", flush=True)
         return
 
-    # أوامر لجعل الصورة واقعية جداً (محاكاة كاميرا DSLR)
-    realistic_prompt = "RAW photo, 8k uhd, dslr, soft lighting, high quality, film grain, Fujifilm XT3, incredibly detailed, intricate details"
+    # أوامر لجعل الصورة واقعية جداً
+    realistic_prompt = "RAW photo, 8k uhd, dslr, soft lighting, high quality, film grain, Fujifilm XT3, incredibly detailed"
     
     if STYLE and STYLE.lower() not in ["custom", ""]:
         prompt = f"{USER_PROMPT}, {STYLE} style, {realistic_prompt}"
     else:
         prompt = f"{USER_PROMPT}, {realistic_prompt}"
 
-    # منع أي طابع رسومي أو نصوص
     negative_prompt = (
         "illustration, 3d, cgi, render, sketch, painting, drawing, anime, cartoon, "
         "graphic, digital art, text, watermark, signature, ugly, blurry, deformed, "
@@ -61,7 +62,6 @@ def main():
     print(f"🎨 Generating realistic image...", flush=True)
     
     try:
-        # 25 خطوة تعطي تفاصيل أفضل
         image = pipe(
             prompt=prompt, 
             negative_prompt=negative_prompt, 
