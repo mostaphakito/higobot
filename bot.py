@@ -129,11 +129,16 @@ def handle_prompt(message):
             new_file.write(downloaded_file)
         
         bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
-        
-        try:
-            with open("temp_image.jpg", 'rb') as f:
-                res = requests.post('https://0x0.st', files={'file': f}, headers={'User-Agent': 'Mozilla/5.0'})
-                image_url = res.text.strip()
+try:
+    with open("temp_image.jpg", 'rb') as f:
+        # استخدام موقع Telegraph المملوك لشركة تليجرام
+        res = requests.post('https://telegra.ph/upload', files={'file': ('image.jpg', f)})
+        res_json = res.json()
+        # Telegraph يعيد مسار الصورة، نقوم بإضافة الدومين له
+        if isinstance(res_json, list) and len(res_json) > 0:
+            image_url = "https://telegra.ph" + res_json[0]['src']
+        else:
+            image_url = "Invalid"
                 
             if not image_url.startswith("http"):
                 bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أخرى.")
