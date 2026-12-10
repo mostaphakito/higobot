@@ -127,20 +127,29 @@ def handle_prompt(message):
         with open("temp_image.jpg", 'wb') as new_file:
             new_file.write(downloaded_file)
         
-        bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
-        files = {'fileToUpload': open('temp_image.jpg', 'rb')}
-        data = {'reqtype': 'fileupload'}
-        try:
-            res = requests.post('https://catbox.moe/user/api.php', data=data, files=files)
-            image_url = res.text.strip()
-        except:
-            bot.send_message(user_id, "❌ فشل رفع الصورة.")
-            return
+        bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
+try:
+    with open("temp_image.jpg", 'rb') as f:
+        # استخدام موقع 0x0.st الذي لا يحظر GitHub
+        res = requests.post('https://0x0.st', files={'file': f})
+        image_url = res.text.strip()
         
-        payload = {
-            "event_type": "edit_avatar",
-            "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
-        }
+    # التأكد من أن الموقع أعطانا رابطاً صحيحاً يبدأ بـ http
+    if not image_url.startswith("http"):
+        bot.send_message(user_id, "❌ فشل رفع الصورة (الموقع رفض الملف). جرب صورة أصغر.")
+        return
+    
+    bot.send_message(user_id, "✅ تم رفع الصورة بنجاح! جاري تعديلها...")
+    
+except Exception as e:
+    print(f"Upload Error: {e}")
+    bot.send_message(user_id, "❌ حدث خطأ أثناء رفع الصورة.")
+    return
+
+payload = {
+    "event_type": "edit_avatar",
+    "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
+}
     
     else:
         payload = {
