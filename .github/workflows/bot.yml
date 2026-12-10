@@ -1,7 +1,7 @@
 name: Telegram Master Bot
 
 on:
-  workflow_dispatch: # للتشغيل اليدوي
+  workflow_dispatch: # لتشغيله يدوياً
   schedule:
     - cron: '0 */6 * * *' # يعمل تلقائياً كل 6 ساعات
 
@@ -13,6 +13,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }} # ضروري لحفظ قائمة المستخدمين في المستودع
 
       - name: Setup Python 3.10
         uses: actions/setup-python@v5
@@ -27,5 +29,5 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           GH_PAT: ${{ secrets.GH_PAT }}
           ADMIN_ID: ${{ secrets.ADMIN_ID }}
-          PYTHONUNBUFFERED: "1" # 👈 هذا السطر مهم جداً لرؤية الأخطاء فوراً
+          PYTHONUNBUFFERED: "1" # ضروري لرؤية الأخطاء فوراً
         run: python bot.py
