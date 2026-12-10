@@ -6,7 +6,7 @@ import time
 import json
 from threading import Thread
 
-# تنظيف المتغيرات لتجنب أي مسافات سرية
+# تنظيف المتغيرات
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GITHUB_TOKEN = os.getenv("GH_PAT", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0").strip())
@@ -25,7 +25,7 @@ def save_users(users):
     with open(USERS_FILE, "w") as f: json.dump(users, f)
 
 allowed_users = load_users()
-user_data = {} # قاموس موحد لحفظ حالة كل مستخدم
+user_data = {} 
 user_last_request = {}
 
 def is_authorized(user_id):
@@ -77,14 +77,14 @@ def handle_admin_decision(call):
 def ask_for_image(call):
     user_id = call.from_user.id
     if not is_authorized(user_id): return
-    user_data[user_id] = {"mode": "edit"} # تخزين الحالة
+    user_data[user_id] = {"mode": "edit"} 
     bot.edit_message_text("📸 **أرسل لي الصورة التي تريد تعديلها الآن.**", call.message.chat.id, call.message.message_id)
 
 @bot.callback_query_handler(func=lambda call: call.data == "mode_generate")
 def ask_for_prompt(call):
     user_id = call.from_user.id
     if not is_authorized(user_id): return
-    user_data[user_id] = {"mode": "generate"} # تخزين الحالة
+    user_data[user_id] = {"mode": "generate"} 
     bot.edit_message_text("📝 **أرسل لي وصف الصورة التي تريد توليدها.**", call.message.chat.id, call.message.message_id)
 
 @bot.message_handler(content_types=['photo'])
@@ -110,7 +110,6 @@ def handle_prompt(message):
     prompt = message.text
     mode = user_data[user_id].get("mode")
     
-    # التحقق من وجود الصورة إذا كان الوضع "تعديل"
     if mode == "edit" and "file_path" not in user_data[user_id]:
         bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً (أو اضغط /start للبدء من جديد).")
         return
@@ -127,29 +126,28 @@ def handle_prompt(message):
         with open("temp_image.jpg", 'wb') as new_file:
             new_file.write(downloaded_file)
         
-        bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
-try:
-    with open("temp_image.jpg", 'rb') as f:
-        # استخدام موقع 0x0.st الذي لا يحظر GitHub
-        res = requests.post('https://0x0.st', files={'file': f})
-        image_url = res.text.strip()
+        # السطر الذي كان يسبب المشكلة تم إصلاحه هنا
+        bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
+        try:
+            with open("temp_image.jpg", 'rb') as f:
+                res = requests.post('https://0x0.st', files={'file': f}, headers={'User-Agent': 'Mozilla/5.0'})
+                image_url = res.text.strip()
+                
+            if not image_url.startswith("http"):
+                bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أصغر.")
+                return
+            
+            bot.send_message(user_id, "✅ تم رفع الصورة بنجاح! جاري تعديلها...")
+            
+        except Exception as e:
+            print(f"Upload Error: {e}", flush=True)
+            bot.send_message(user_id, "❌ حدث خطأ أثناء رفع الصورة.")
+            return
         
-    # التأكد من أن الموقع أعطانا رابطاً صحيحاً يبدأ بـ http
-    if not image_url.startswith("http"):
-        bot.send_message(user_id, "❌ فشل رفع الصورة (الموقع رفض الملف). جرب صورة أصغر.")
-        return
-    
-    bot.send_message(user_id, "✅ تم رفع الصورة بنجاح! جاري تعديلها...")
-    
-except Exception as e:
-    print(f"Upload Error: {e}")
-    bot.send_message(user_id, "❌ حدث خطأ أثناء رفع الصورة.")
-    return
-
-payload = {
-    "event_type": "edit_avatar",
-    "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
-}
+        payload = {
+            "event_type": "edit_avatar",
+            "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
+        }
     
     else:
         payload = {
@@ -157,10 +155,8 @@ payload = {
             "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "style": "realistic"}
         }
         
-    # مسح حالة المستخدم بعد الإرسال
     del user_data[user_id]
     
-    # إرسال الطلب لـ GitHub
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=10)
         if response.status_code != 204:
