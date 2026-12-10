@@ -40,10 +40,11 @@ def show_styles(message):
         bot.send_message(user_id, "⛔ **غير مصرح.**\nاضغط على الزر لطلب الإذن.", reply_markup=markup, parse_mode="Markdown")
         return
 
-    markup = InlineKeyboardMarkup(row_width=2)
+    markup = InlineKeyboardMarkup(row_width=1)
     buttons = [
-        InlineKeyboardButton("🖼️ تعديل صورة", callback_data="mode_edit"),
-        InlineKeyboardButton("📸 توليد صورة", callback_data="mode_generate")
+        InlineKeyboardButton("📸 توليد صورة واقعية", callback_data="mode_generate"),
+        InlineKeyboardButton("🖼️ تعديل صورة (Img2Img)", callback_data="mode_edit"),
+        InlineKeyboardButton("🎬 فيديو سينمائي (مع صوت)", callback_data="mode_cinematic")
     ]
     markup.add(*buttons)
     bot.send_message(user_id, "🎨 **اختر الخدمة:**", reply_markup=markup, parse_mode="Markdown")
@@ -74,6 +75,13 @@ def handle_admin_decision(call):
     else:
         bot.edit_message_text(f"❌ تم الرفض", call.message.chat.id, call.message.message_id)
 
+@bot.callback_query_handler(func=lambda call: call.data == "mode_generate")
+def ask_for_prompt(call):
+    user_id = call.from_user.id
+    if not is_authorized(user_id): return
+    user_data[user_id] = {"mode": "generate"} 
+    bot.edit_message_text("📝 **أرسل لي وصف الصورة التي تريد توليدها.**", call.message.chat.id, call.message.message_id)
+
 @bot.callback_query_handler(func=lambda call: call.data == "mode_edit")
 def ask_for_image(call):
     user_id = call.from_user.id
@@ -81,12 +89,12 @@ def ask_for_image(call):
     user_data[user_id] = {"mode": "edit"} 
     bot.edit_message_text("📸 **أرسل لي الصورة التي تريد تعديلها الآن.**", call.message.chat.id, call.message.message_id)
 
-@bot.callback_query_handler(func=lambda call: call.data == "mode_generate")
-def ask_for_prompt(call):
+@bot.callback_query_handler(func=lambda call: call.data == "mode_cinematic")
+def ask_for_cinematic_prompt(call):
     user_id = call.from_user.id
     if not is_authorized(user_id): return
-    user_data[user_id] = {"mode": "generate"} 
-    bot.edit_message_text("📝 **أرسل لي وصف الصورة التي تريد توليدها.**", call.message.chat.id, call.message.message_id)
+    user_data[user_id] = {"mode": "cinematic", "step": "prompt"} 
+    bot.edit_message_text("🎬 **أرسل لي وصف المشهد السينمائي** (مثلاً: صحراء وقت الغروب، إضاءة سينمائية).", call.message.chat.id, call.message.message_id)
 
 @bot.message_handler(content_types=['photo'])
 def handle_photo(message):
@@ -108,29 +116,50 @@ def handle_prompt(message):
         bot.reply_to(message, "⚠️ انتظر دقيقة واحدة بين كل طلب.")
         return
 
-    prompt = message.text
     mode = user_data[user_id].get("mode")
-    
-    if mode == "edit" and "file_path" not in user_data[user_id]:
-        bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً.")
+    prompt = message.text
+
+    # خطوة الفيديو السينمائي: استلام المشهد ثم النص
+    if mode == "cinematic" and user_data[user_id].get("step") == "prompt":
+        user_data[user_id]["prompt"] = prompt
+        user_data[user_id]["step"] = "text"
+        bot.reply_to(message, "✅ تم استلام وصف المشهد.\nالآن أرسل لي **النص الذي سيُكتب ويُقرأ بالصوت** (مثلاً: من جد وجد).")
         return
 
-    user_last_request[user_id] = current_time
-    bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة.")
-    
-    url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
-    headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
+    if mode == "cinematic" and user_data[user_id].get("step") == "text":
+        text = prompt
+        video_prompt = user_data[user_id]["prompt"]
+        user_last_request[user_id] = current_time
+        bot.reply_to(message, "⏳ **جاري إنشاء الفيديو السينمائي والصوت...**\nسيستغرق 3-5 دقائق.")
+        
+        url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
+        headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
+        payload = {
+            "event_type": "generate_cinematic",
+            "client_payload": {"chat_id": message.chat.id, "prompt": video_prompt, "text": text}
+        }
+        try:
+            requests.post(url, headers=headers, json=payload, timeout=10)
+        except Exception as e:
+            print(f"GitHub Exception: {e}", flush=True)
+        del user_data[user_id]
+        return
 
+    # معالجة تعديل الصورة
     if mode == "edit":
+        if "file_path" not in user_data[user_id]:
+            bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً.")
+            return
+        
+        user_last_request[user_id] = current_time
+        bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة.")
+        
         file_path = user_data[user_id]["file_path"]
         downloaded_file = bot.download_file(file_path)
-        
         with open("temp_image.jpg", 'wb') as new_file:
             new_file.write(downloaded_file)
         
         bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
-        
-        # الجزء الذي كان يسبب المشكلة تم إصلاحه ومسافاته صحيحة الآن
         image_url = "Invalid"
         try:
             with open("temp_image.jpg", 'rb') as f:
@@ -140,42 +169,45 @@ def handle_prompt(message):
                     image_url = "https://telegra.ph" + res_json[0]['src']
             
             if not image_url.startswith("http"):
-                bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أخرى.")
+                bot.send_message(user_id, "❌ فشل رفع الصورة.")
                 return
-            
-            bot.send_message(user_id, "✅ تم رفع الصورة! جاري تعديلها...")
-            
         except Exception as e:
-            print(f"Upload Error: {e}", flush=True)
             bot.send_message(user_id, "❌ حدث خطأ أثناء رفع الصورة.")
             return
         
+        url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
+        headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
         payload = {
             "event_type": "edit_avatar",
             "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
         }
-    
-    else:
+        requests.post(url, headers=headers, json=payload)
+        del user_data[user_id]
+        return
+
+    # التوليد العادي
+    if mode == "generate":
+        user_last_request[user_id] = current_time
+        bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة.")
+        
+        url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
+        headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
         payload = {
             "event_type": "generate_avatar",
             "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "style": "realistic"}
         }
-        
-    del user_data[user_id]
-    
-    try:
-        requests.post(url, headers=headers, json=payload, timeout=10)
-    except Exception as e:
-        print(f"GitHub Exception: {e}", flush=True)
+        requests.post(url, headers=headers, json=payload)
+        del user_data[user_id]
+        return
 
 def stop_bot():
     time.sleep(19500) 
     os._exit(0)
 
 if __name__ == "__main__":
-    print("✅ Bot is running...", flush=True)
+    print("✅ Admin Bot Started...", flush=True)
     Thread(target=stop_bot, daemon=True).start()
     try:
         bot.infinity_polling(timeout=10, long_polling_timeout=5)
     except Exception as e:
-        print(f"❌ ERROR: {e}", flush=True)
+        print(f"❌ CRITICAL ERROR: {e}", flush=True)
