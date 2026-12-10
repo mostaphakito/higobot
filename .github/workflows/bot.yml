@@ -8,7 +8,7 @@ on:
 jobs:
   run_bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 340 # الحد الأقصى 6 ساعات
+    timeout-minutes: 340 # الحد الأقصى 5 ساعات و 40 دقيقة
 
     steps:
       - name: Checkout
@@ -26,5 +26,6 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           GH_PAT: ${{ secrets.GH_PAT }}
-          ADMIN_ID: ${{ secrets.ADMIN_ID }} # 👈 تم إضافته هنا
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+          PYTHONUNBUFFERED: "1" # 👈 هذا السطر مهم جداً لرؤية الأخطاء فوراً
         run: python bot.py
