@@ -6,23 +6,24 @@ import time
 import json
 from threading import Thread
 
-# تنظيف المتغيرات
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GITHUB_TOKEN = os.getenv("GH_PAT", "").strip()
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0").strip())
 REPO_NAME = "mostaphakito/higobot"
 
-print("🚀 Starting Bot Script...", flush=True)
-
 bot = telebot.TeleBot(BOT_TOKEN)
 
 USERS_FILE = "allowed_users.json"
+
 def load_users():
     if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r") as f: return json.load(f)
+        with open(USERS_FILE, "r") as f: 
+            return json.load(f)
     return []
+
 def save_users(users):
-    with open(USERS_FILE, "w") as f: json.dump(users, f)
+    with open(USERS_FILE, "w") as f: 
+        json.dump(users, f)
 
 allowed_users = load_users()
 user_data = {} 
@@ -111,11 +112,11 @@ def handle_prompt(message):
     mode = user_data[user_id].get("mode")
     
     if mode == "edit" and "file_path" not in user_data[user_id]:
-        bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً (أو اضغط /start للبدء من جديد).")
+        bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً.")
         return
 
     user_last_request[user_id] = current_time
-    bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة (قد يستغرق 5-8 دقائق).")
+    bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة.")
     
     url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
     headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
@@ -123,21 +124,22 @@ def handle_prompt(message):
     if mode == "edit":
         file_path = user_data[user_id]["file_path"]
         downloaded_file = bot.download_file(file_path)
+        
         with open("temp_image.jpg", 'wb') as new_file:
             new_file.write(downloaded_file)
         
-        # السطر الذي كان يسبب المشكلة تم إصلاحه هنا
         bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
+        
         try:
             with open("temp_image.jpg", 'rb') as f:
                 res = requests.post('https://0x0.st', files={'file': f}, headers={'User-Agent': 'Mozilla/5.0'})
                 image_url = res.text.strip()
                 
             if not image_url.startswith("http"):
-                bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أصغر.")
+                bot.send_message(user_id, "❌ فشل رفع الصورة. جرب صورة أخرى.")
                 return
             
-            bot.send_message(user_id, "✅ تم رفع الصورة بنجاح! جاري تعديلها...")
+            bot.send_message(user_id, "✅ تم رفع الصورة! جاري تعديلها...")
             
         except Exception as e:
             print(f"Upload Error: {e}", flush=True)
@@ -159,20 +161,17 @@ def handle_prompt(message):
     
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=10)
-        if response.status_code != 204:
-            print(f"GitHub Error: {response.text}", flush=True)
     except Exception as e:
         print(f"GitHub Exception: {e}", flush=True)
 
 def stop_bot():
     time.sleep(19500) 
-    print("Stopping bot after 5 hours...", flush=True)
     os._exit(0)
 
 if __name__ == "__main__":
-    print("✅ Bot is running and listening...", flush=True)
+    print("✅ Bot is running...", flush=True)
     Thread(target=stop_bot, daemon=True).start()
     try:
         bot.infinity_polling(timeout=10, long_polling_timeout=5)
     except Exception as e:
-        print(f"❌ CRITICAL ERROR: {e}", flush=True)
+        print(f"❌ ERROR: {e}", flush=True)
