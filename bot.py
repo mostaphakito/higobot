@@ -6,10 +6,13 @@ import time
 import json
 from threading import Thread
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-GITHUB_TOKEN = os.getenv("GH_PAT")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+# تنظيف المتغيرات لتجنب أي مسافات سرية
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+GITHUB_TOKEN = os.getenv("GH_PAT", "").strip()
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0").strip())
 REPO_NAME = "mostaphakito/higobot"
+
+print("🚀 Starting Bot Script...", flush=True)
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
@@ -22,8 +25,7 @@ def save_users(users):
     with open(USERS_FILE, "w") as f: json.dump(users, f)
 
 allowed_users = load_users()
-user_choices = {}
-user_edit_state = {} 
+user_data = {} # قاموس موحد لحفظ حالة كل مستخدم
 user_last_request = {}
 
 def is_authorized(user_id):
@@ -39,8 +41,8 @@ def show_styles(message):
 
     markup = InlineKeyboardMarkup(row_width=2)
     buttons = [
-        InlineKeyboardButton("🖼️ تعديل صورة (Img2Img)", callback_data="style_img2img"),
-        InlineKeyboardButton("📸 توليد صورة واقعية", callback_data="style_realistic")
+        InlineKeyboardButton("🖼️ تعديل صورة", callback_data="mode_edit"),
+        InlineKeyboardButton("📸 توليد صورة", callback_data="mode_generate")
     ]
     markup.add(*buttons)
     bot.send_message(user_id, "🎨 **اختر الخدمة:**", reply_markup=markup, parse_mode="Markdown")
@@ -50,7 +52,7 @@ def handle_access_request(call):
     user_id = call.from_user.id
     username = call.from_user.username or "لا يوجد"
     name = call.from_user.first_name
-    bot.answer_callback_query(call.id, "تم الإرسال للمدير")
+    bot.answer_callback_query(call.id, "تم الإرسال")
     bot.edit_message_text("⏳ تم إرسال طلبك. انتظر الموافقة.", call.message.chat.id, call.message.message_id)
     
     markup = InlineKeyboardMarkup()
@@ -71,30 +73,31 @@ def handle_admin_decision(call):
     else:
         bot.edit_message_text(f"❌ تم الرفض", call.message.chat.id, call.message.message_id)
 
-@bot.callback_query_handler(func=lambda call: call.data == "style_img2img")
+@bot.callback_query_handler(func=lambda call: call.data == "mode_edit")
 def ask_for_image(call):
     user_id = call.from_user.id
     if not is_authorized(user_id): return
-    user_edit_state[user_id] = True
+    user_data[user_id] = {"mode": "edit"} # تخزين الحالة
     bot.edit_message_text("📸 **أرسل لي الصورة التي تريد تعديلها الآن.**", call.message.chat.id, call.message.message_id)
 
-@bot.callback_query_handler(func=lambda call: call.data == "style_realistic")
+@bot.callback_query_handler(func=lambda call: call.data == "mode_generate")
 def ask_for_prompt(call):
     user_id = call.from_user.id
     if not is_authorized(user_id): return
-    user_choices[user_id] = "realistic"
+    user_data[user_id] = {"mode": "generate"} # تخزين الحالة
     bot.edit_message_text("📝 **أرسل لي وصف الصورة التي تريد توليدها.**", call.message.chat.id, call.message.message_id)
 
 @bot.message_handler(content_types=['photo'])
 def handle_photo(message):
     user_id = message.from_user.id
-    if not is_authorized(user_id) or user_id not in user_edit_state: return
+    if not is_authorized(user_id): return
+    if user_id not in user_data or user_data[user_id].get("mode") != "edit": return
     
     file_info = bot.get_file(message.photo[-1].file_id)
-    user_edit_state[user_id] = {"file_path": file_info.file_path}
+    user_data[user_id]["file_path"] = file_info.file_path
     bot.reply_to(message, "✅ تم استلام الصورة!\n\nالآن أرسل لي **الوصف** (مثلاً: اجعله في مدينة سايبربانك).")
 
-@bot.message_handler(func=lambda message: message.from_user.id in user_choices or (message.from_user.id in user_edit_state and isinstance(user_edit_state[message.from_user.id], dict)))
+@bot.message_handler(func=lambda message: message.from_user.id in user_data)
 def handle_prompt(message):
     user_id = message.from_user.id
     if not is_authorized(user_id): return
@@ -105,14 +108,21 @@ def handle_prompt(message):
         return
 
     prompt = message.text
+    mode = user_data[user_id].get("mode")
+    
+    # التحقق من وجود الصورة إذا كان الوضع "تعديل"
+    if mode == "edit" and "file_path" not in user_data[user_id]:
+        bot.reply_to(message, "⚠️ يرجى إرسال صورة أولاً (أو اضغط /start للبدء من جديد).")
+        return
+
     user_last_request[user_id] = current_time
     bot.reply_to(message, "⏳ **تم استلام طلبك!**\nجاري المعالجة (قد يستغرق 5-8 دقائق).")
     
     url = f"https://api.github.com/repos/{REPO_NAME}/dispatches"
     headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
 
-    if user_id in user_edit_state and isinstance(user_edit_state[user_id], dict):
-        file_path = user_edit_state[user_id]["file_path"]
+    if mode == "edit":
+        file_path = user_data[user_id]["file_path"]
         downloaded_file = bot.download_file(file_path)
         with open("temp_image.jpg", 'wb') as new_file:
             new_file.write(downloaded_file)
@@ -120,30 +130,44 @@ def handle_prompt(message):
         bot.send_message(user_id, "📤 جاري رفع الصورة للسيرفر...")
         files = {'fileToUpload': open('temp_image.jpg', 'rb')}
         data = {'reqtype': 'fileupload'}
-        res = requests.post('https://catbox.moe/user/api.php', data=data, files=files)
-        image_url = res.text.strip()
+        try:
+            res = requests.post('https://catbox.moe/user/api.php', data=data, files=files)
+            image_url = res.text.strip()
+        except:
+            bot.send_message(user_id, "❌ فشل رفع الصورة.")
+            return
         
-        data = {
+        payload = {
             "event_type": "edit_avatar",
             "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "image_url": image_url}
         }
-        del user_edit_state[user_id]
     
     else:
-        style = user_choices.get(user_id, "realistic")
-        data = {
+        payload = {
             "event_type": "generate_avatar",
-            "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "style": style}
+            "client_payload": {"chat_id": message.chat.id, "prompt": prompt, "style": "realistic"}
         }
-        del user_choices[user_id]
         
-    requests.post(url, headers=headers, json=data)
+    # مسح حالة المستخدم بعد الإرسال
+    del user_data[user_id]
+    
+    # إرسال الطلب لـ GitHub
+    try:
+        response = requests.post(url, headers=headers, json=payload, timeout=10)
+        if response.status_code != 204:
+            print(f"GitHub Error: {response.text}", flush=True)
+    except Exception as e:
+        print(f"GitHub Exception: {e}", flush=True)
 
 def stop_bot():
     time.sleep(19500) 
+    print("Stopping bot after 5 hours...", flush=True)
     os._exit(0)
 
 if __name__ == "__main__":
-    print("🚀 Admin Bot Started...")
+    print("✅ Bot is running and listening...", flush=True)
     Thread(target=stop_bot, daemon=True).start()
-    bot.infinity_polling()
+    try:
+        bot.infinity_polling(timeout=10, long_polling_timeout=5)
+    except Exception as e:
+        print(f"❌ CRITICAL ERROR: {e}", flush=True)
