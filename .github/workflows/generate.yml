@@ -14,10 +14,10 @@ on:
         description: "Telegram chat id"
         required: false
         default: ""
-      scenes:
-        description: "Max scenes (each uses ~1 min of free GPU quota)"
+      duration:
+        description: "Video length in seconds (each 5s uses ~1 min of free GPU quota)"
         required: false
-        default: "3"
+        default: "10"
 
 jobs:
   generate:
@@ -52,7 +52,7 @@ jobs:
           CHAT_ID: ${{ inputs.chat_id || secrets.CHAT_ID }}
           USER_PROMPT: ${{ inputs.prompt }}
           USER_TEXT: ${{ inputs.text }}
-          SCENES: ${{ inputs.scenes }}
+          DURATION: ${{ inputs.duration }}
         run: python generate.py
 
       - name: Save HF cache
