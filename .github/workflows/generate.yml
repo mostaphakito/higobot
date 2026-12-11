@@ -14,11 +14,15 @@ on:
         description: "Telegram chat id"
         required: false
         default: ""
+      scenes:
+        description: "Max scenes (each uses ~1 min of free GPU quota)"
+        required: false
+        default: "3"
 
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -44,9 +48,11 @@ jobs:
       - name: Generate and send
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           CHAT_ID: ${{ inputs.chat_id || secrets.CHAT_ID }}
           USER_PROMPT: ${{ inputs.prompt }}
           USER_TEXT: ${{ inputs.text }}
+          SCENES: ${{ inputs.scenes }}
         run: python generate.py
 
       - name: Save HF cache
