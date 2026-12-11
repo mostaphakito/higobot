@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       chat_id:
-        description: "Telegram chat id (optional, falls back to secret)"
+        description: "Telegram chat id"
         required: false
         default: ""
 
@@ -27,8 +27,11 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Cache Hugging Face models
-        uses: actions/cache@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Restore HF cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/huggingface
           key: hf-realistic-vision-lcm-v1
@@ -45,3 +48,10 @@ jobs:
           USER_PROMPT: ${{ inputs.prompt }}
           USER_TEXT: ${{ inputs.text }}
         run: python generate.py
+
+      - name: Save HF cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-realistic-vision-lcm-v1
