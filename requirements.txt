@@ -8,3 +8,5 @@ requests
 edge-tts
 arabic-reshaper
 python-bidi
+deep-translator
+gradio_client
