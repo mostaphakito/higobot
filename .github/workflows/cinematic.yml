@@ -23,9 +23,10 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: huggingface-realistic-vision-v51
-          
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+           pip install -r requirements.txt
+           pip install edge-tts
         
       - name: Generate Video
         env:
